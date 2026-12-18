@@ -13,6 +13,7 @@ const PACKAGE_FILES = [
   'hooks/inventory.cjs',
   'hooks/state.cjs',
 ];
+const VERSION_FILE = 'VERSION';
 const LINKS = {
   '.claude/CLAUDE.md': 'AGENTS.md',
   '.codex/AGENTS.md': 'AGENTS.md',
@@ -119,7 +120,7 @@ function planUninstall(home) {
     }
   }
 
-  for (const name of PACKAGE_FILES) {
+  for (const name of [...PACKAGE_FILES, VERSION_FILE]) {
     remove(path.join(agentsDirectory, name));
   }
 
@@ -135,4 +136,14 @@ function planUninstall(home) {
   return changes;
 }
 
-module.exports = { planInstall, planUninstall };
+/** Returns the commit recorded by the last install, or `null` when none is recorded. */
+function readInstalledCommit(home) {
+  const file = path.join(home, '.agents', VERSION_FILE);
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : null;
+}
+
+function recordInstalledCommit(home, commit) {
+  fs.writeFileSync(path.join(home, '.agents', VERSION_FILE), `${commit}\n`);
+}
+
+module.exports = { planInstall, planUninstall, readInstalledCommit, recordInstalledCommit };

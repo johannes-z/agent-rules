@@ -5,6 +5,7 @@
 | Path | Purpose |
 | --- | --- |
 | `~/.agents/AGENTS.md` | Global instructions, linked into each agent |
+| `~/.agents/VERSION` | Commit of the last install, shown by `agent-rules version` and marked by `agent-rules list` |
 | `~/.agents/skills/compliance/SKILL.md` | The compliance review procedure |
 | `~/.agents/hooks/adapter.cjs` | Entry point for every hook: reads each agent's payload and answers in that agent's block or deny format |
 | `~/.agents/hooks/compliance.cjs` | The review gate: which files need a review, challenges and approvals |

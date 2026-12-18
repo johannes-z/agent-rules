@@ -8,10 +8,14 @@ const { spawnSync } = require('node:child_process');
 const bin = path.join(__dirname, '..', 'bin', 'agent-rules.cjs');
 const newHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agent-rules-home-'));
 const executableOf = (runtime) => spawnSync(runtime, ['-p', 'process.execPath'], { encoding: 'utf8' }).stdout.trim();
+const { recordInstalledCommit } = require('../install/plan.cjs');
 
-/** Runs the installer with node, as npx and pnpx do; `userAgent` imitates the runner that started it. */
+/**
+ * Runs the installer with node, as npx and pnpx do; `userAgent` imitates the runner that started it.
+ * `install` acts as the copy started at the chosen commit, so this checkout is installed offline.
+ */
 function runInstaller(home, args, userAgent) {
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, AGENT_RULES_INSTALL_SELF: '1' };
   delete env.npm_config_user_agent;
   if (userAgent) {
     env.npm_config_user_agent = userAgent;
@@ -27,6 +31,9 @@ const commands = (hooks) => hooks.flatMap((group) => group.hooks.map((hook) => h
 
 assert.equal(install().status, 1, 'no command prints usage and fails');
 assert.equal(install('remove').status, 1, 'unknown command fails');
+assert.equal(install('install', 'main').status, 1, 'install accepts only a commit hash');
+assert.equal(install('install', 'abc').status, 1, 'install rejects hashes shorter than 7 characters');
+assert.equal(install('version', 'abc1234').status, 1, 'other commands take no argument');
 
 fs.mkdirSync(path.join(home, '.claude'));
 fs.writeFileSync(
@@ -35,6 +42,9 @@ fs.writeFileSync(
 );
 fs.mkdirSync(path.join(home, '.agents'));
 fs.writeFileSync(path.join(home, '.agents', 'install.cjs'), 'old installer');
+
+const versionOutput = () => install('version').stdout.trim();
+assert.match(versionOutput(), /No commit recorded/, 'version before install');
 
 const first = install('install');
 assert.equal(first.status, 0, first.stderr);
@@ -67,6 +77,9 @@ assert.ok(commands(claude.hooks.Stop).some((c) => c.startsWith(node)), 'npx and 
 const again = install('install');
 assert.equal(again.status, 0, again.stderr);
 assert.match(again.stdout, /Already installed and verified\./);
+const commit = 'a'.repeat(40);
+recordInstalledCommit(home, commit);
+assert.equal(versionOutput(), commit, 'version shows the recorded commit');
 
 // An upgrade replaces linked files, which symlinks already show before their own step runs.
 fs.writeFileSync(path.join(home, '.agents', 'AGENTS.md'), 'older rules');
@@ -86,6 +99,7 @@ assert.equal(kept.model, 'opus', 'uninstall keeps unrelated settings');
 assert.deepEqual(commands(kept.hooks.Stop), ['echo mine'], 'uninstall keeps only unrelated hooks');
 assert.equal(kept.hooks.PreToolUse, undefined, 'events left empty are removed');
 assert.equal(read('.codex/AGENTS.md'), 'my own codex rules', 'a replaced link stays');
+assert.match(versionOutput(), /No commit recorded/, 'uninstall removes the commit record');
 for (const name of [
   '.codex/hooks.json',
   '.copilot/hooks/compliance.json',
@@ -112,4 +126,4 @@ for (const name of ['.claude/settings.json', '.codex/hooks.json', '.copilot/hook
   assert.equal(fs.existsSync(path.join(bunHome, name)), false, `${name} created by install is removed when left empty`);
 }
 
-console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, upgrade, uninstall');
+console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, version, upgrade, uninstall');

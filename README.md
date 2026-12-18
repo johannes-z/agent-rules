@@ -16,18 +16,25 @@ Shared global instructions and a compliance review gate for Claude Code, OpenAI 
 
 ## Install
 
-Run one of these. The hooks then run with the same runtime: Bun for `bunx`, Node.js for `npx` and `pnpx`. With `@latest`, `bunx` checks npm for the newest release on every run.
+Run one of these. The hooks then run with the same runtime: Bun for `bunx`, Node.js for `npx` and `pnpx`. `install` looks up the newest commit on `main` and installs exactly that commit, even when the runner has an older copy cached.
 
 ```bash
-npx @johannes-z/agent-rules@latest install
+npx github:johannes-z/agent-rules install
 ```
 
 ```bash
-pnpx @johannes-z/agent-rules@latest install
+pnpx github:johannes-z/agent-rules install
 ```
 
 ```bash
-bunx @johannes-z/agent-rules@latest install
+bunx github:johannes-z/agent-rules install
+```
+
+To install a specific commit, pass its hash (7 to 40 characters):
+
+```bash
+COMMIT=c97e174
+bunx github:johannes-z/agent-rules install "$COMMIT"
 ```
 
 The installer:
@@ -36,6 +43,7 @@ The installer:
 - links `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md` and `~/.claude/skills/compliance/SKILL.md` to those copies
 - adds its hooks to `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.copilot/hooks/compliance.json`, keeping all other settings
 - backs up every file it changes to a new folder in `~/.agents/backups`
+- records the installed commit in `~/.agents/VERSION`
 
 Then start Codex once and confirm the new hooks when it asks.
 
@@ -43,20 +51,36 @@ Then start Codex once and confirm the new hooks when it asks.
 
 Run the install command again, also after switching Node.js versions.
 
+## Version
+
+Show the installed commit:
+
+```bash
+bunx github:johannes-z/agent-rules version
+```
+
+List the latest commits on GitHub, with the installed one marked:
+
+```bash
+bunx github:johannes-z/agent-rules list
+```
+
+Both work the same with `npx` and `pnpx`.
+
 ## Uninstall
 
 Run one of these:
 
 ```bash
-npx @johannes-z/agent-rules@latest uninstall
+npx github:johannes-z/agent-rules uninstall
 ```
 
 ```bash
-pnpx @johannes-z/agent-rules@latest uninstall
+pnpx github:johannes-z/agent-rules uninstall
 ```
 
 ```bash
-bunx @johannes-z/agent-rules@latest uninstall
+bunx github:johannes-z/agent-rules uninstall
 ```
 
 It removes the hooks, the links and the files in `~/.agents`, keeps your other settings and any file you put in place of a link, and backs up every file it changes to `~/.agents/backups`.
@@ -96,11 +120,3 @@ bun test/install.test.cjs
 ```
 
 The install test needs both `node` and `bun` on `PATH`. CI runs both sets on Ubuntu, Windows and macOS.
-
-Release:
-
-```bash
-npm run release
-```
-
-[bumpp](https://github.com/antfu-collective/bumpp) asks for the new version, then commits, tags and pushes it. The tag starts the release workflow, which runs the tests and publishes to npm.
