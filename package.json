@@ -1,6 +1,6 @@
 {
   "name": "@johannes-z/agent-rules",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared global instructions, compliance skill and enforcement hooks for Claude Code, Codex CLI and Copilot CLI",
   "repository": {
     "type": "git",
