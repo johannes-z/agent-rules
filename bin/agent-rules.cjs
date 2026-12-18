@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -13,7 +14,6 @@ const REPOSITORY = repository.replace(/^github:/, '');
 // Set for the copy that `install` starts at the chosen commit, so that copy installs itself instead of starting another.
 const INSTALL_SELF_VARIABLE = 'AGENT_RULES_INSTALL_SELF';
 const isWindows = process.platform === 'win32';
-const FULL_COMMIT = /^[0-9a-f]{40}$/;
 const COMMIT_ARGUMENT = /^[0-9a-f]{7,40}$/;
 // Deepest first, so a parent is only removed once its children are gone.
 const DIRECTORIES_LEFT_BY_UNINSTALL = [
@@ -60,11 +60,10 @@ function installSelf(home) {
   const adapter = path.join(home, '.agents', 'hooks', 'adapter.cjs');
   const runtime = isRunByBun() ? findBun() : findRuntime('node');
   const changes = planInstall(home, path.join(__dirname, '..'), createHookCommand(runtime, adapter));
-  if (changes.size === 0) {
-    console.log('Already installed and verified.');
-    return;
+  // The launcher reports the result, so files that already match need no message here.
+  if (changes.size > 0) {
+    applyChanges(home, changes, backupDirectory(home));
   }
-  applyChanges(home, changes, backupDirectory(home));
 }
 
 function uninstall(home) {
@@ -79,26 +78,53 @@ function uninstall(home) {
   console.log('Uninstalled. Earlier versions of changed files are in', path.dirname(backups));
 }
 
-async function fetchGitHub(resource) {
-  const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/${resource}`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'agent-rules' },
-  });
-  if (!response.ok) {
-    throw new Error(`GitHub answered ${response.status} ${response.statusText} for ${REPOSITORY}/${resource}`);
+function runGit(args) {
+  const result = spawnSync('git', args, { encoding: 'utf8' });
+  if (result.error) {
+    throw result.error;
   }
-  return response.json();
+  return result;
 }
 
-function latestCommit() {
-  const result = spawnSync('git', ['ls-remote', `https://github.com/${REPOSITORY}.git`, 'HEAD'], { encoding: 'utf8' });
-  if (result.error || result.status !== 0) {
-    throw new Error(`Cannot read the latest commit of ${REPOSITORY}: ${result.error?.message ?? result.stderr.trim()}`);
+/** Runs `use` with the repository's commits, from a temporary clone that holds no file contents. */
+function withHistory(use) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-rules-history-'));
+  try {
+    const clone = runGit(['clone', '--quiet', '--bare', '--filter=tree:0', `https://github.com/${REPOSITORY}.git`, directory]);
+    if (clone.status !== 0) {
+      throw new Error(`Cannot clone ${REPOSITORY}: ${clone.stderr.trim()}`);
+    }
+    return use((...args) => runGit(['-C', directory, ...args]));
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
   }
-  const commit = result.stdout.split('\t')[0];
-  if (!FULL_COMMIT.test(commit)) {
-    throw new Error(`Unexpected answer for the latest commit of ${REPOSITORY}: ${result.stdout.trim()}`);
+}
+
+const parseCommit = (line) => {
+  const [sha, seconds, subject] = line.split('\t');
+  return { sha, date: new Date(Number(seconds) * 1000).toISOString(), subject };
+};
+
+/** Resolves a hash, short hash or `HEAD` to `{ sha, date, subject }`, or `null` when the repository lacks it. */
+function findCommit(git, ref) {
+  const log = git('log', '-1', '--format=%H%x09%ct%x09%s', `${ref}^{commit}`, '--');
+  return log.status === 0 ? parseCommit(log.stdout.trim()) : null;
+}
+
+function describeCommit({ sha, date }) {
+  const time = date === null ? 'no longer in the repository' : `${date.slice(0, 16).replace('T', ' ')} UTC`;
+  return `${sha.slice(0, 7)} (${time})`;
+}
+
+function describeInstall(from, to) {
+  if (from === null) {
+    return `Installed ${describeCommit(to)}`;
   }
-  return commit;
+  if (from.sha === to.sha) {
+    return `Already at ${describeCommit(to)}`;
+  }
+  const direction = from.date === null || to.date >= from.date ? 'Upgraded' : 'Downgraded';
+  return `${direction} from ${describeCommit(from)} to ${describeCommit(to)}`;
 }
 
 // Runs the same runner that started this copy, so the hooks keep their runtime.
@@ -113,14 +139,21 @@ function runnerCommand(spec) {
 }
 
 // A cached runner copy may be any commit, so install always starts the requested or latest commit explicitly.
-async function install(home, requested) {
+function install(home, requested) {
   if (process.env[INSTALL_SELF_VARIABLE] === '1') {
     installSelf(home);
     return;
   }
-  const commit = requested ? (await fetchGitHub(`commits/${requested}`)).sha : latestCommit();
-  console.log('Installing commit', commit);
-  const [command, args] = runnerCommand(`github:${REPOSITORY}#${commit}`);
+  const previous = readInstalledCommit(home);
+  const [from, to] = withHistory((git) => [
+    // A recorded commit can vanish from the repository, for example after a force push.
+    previous ? (findCommit(git, previous) ?? { sha: previous, date: null }) : null,
+    findCommit(git, requested ?? 'HEAD'),
+  ]);
+  if (to === null) {
+    throw new Error(`No commit ${requested} in ${REPOSITORY}`);
+  }
+  const [command, args] = runnerCommand(`github:${REPOSITORY}#${to.sha}`);
   // npx and pnpm are .cmd shims on Windows, which Node.js starts only through a shell; the arguments are fixed.
   const result = spawnSync(command, args, {
     stdio: 'inherit',
@@ -135,7 +168,8 @@ async function install(home, requested) {
     return;
   }
   // The started copy cannot see its own commit, so the launcher records it.
-  recordInstalledCommit(home, commit);
+  recordInstalledCommit(home, to.sha);
+  console.log(describeInstall(from, to));
 }
 
 function version(home) {
@@ -147,13 +181,15 @@ function version(home) {
   }
 }
 
-async function list(home) {
-  const commits = await fetchGitHub('commits?per_page=20');
+function list(home) {
+  const log = withHistory((git) => git('log', '-20', '--format=%H%x09%ct%x09%s', 'HEAD'));
+  if (log.status !== 0) {
+    throw new Error(`Cannot list the commits of ${REPOSITORY}: ${log.stderr.trim()}`);
+  }
   const installed = readInstalledCommit(home);
-  for (const { sha, commit } of commits) {
-    const subject = commit.message.split('\n')[0];
-    const marker = sha === installed ? '  (installed)' : '';
-    console.log(`${sha.slice(0, 7)}  ${commit.committer.date.slice(0, 10)}  ${subject}${marker}`);
+  for (const commit of log.stdout.trim().split('\n').map(parseCommit)) {
+    const marker = commit.sha === installed ? '  (installed)' : '';
+    console.log(`${describeCommit(commit)}  ${commit.subject}${marker}`);
   }
 }
 

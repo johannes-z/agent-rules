@@ -76,7 +76,7 @@ assert.ok(commands(claude.hooks.Stop).some((c) => c.startsWith(node)), 'npx and 
 
 const again = install('install');
 assert.equal(again.status, 0, again.stderr);
-assert.match(again.stdout, /Already installed and verified\./);
+assert.equal(again.stdout, '', 'files that already match change nothing and print nothing');
 const commit = 'a'.repeat(40);
 recordInstalledCommit(home, commit);
 assert.equal(versionOutput(), commit, 'version shows the recorded commit');
