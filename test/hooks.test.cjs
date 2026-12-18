@@ -1,0 +1,70 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const {spawnSync} = require('node:child_process');
+const {randomUUID,createHash} = require('node:crypto');
+const adapter = path.join(__dirname,'..','hooks','adapter.cjs');
+const parent = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'review-test-'));
+for (const agent of ['claude','codex','copilot']) {
+  const session = randomUUID();
+  const cwd = path.join(parent,agent);
+  fs.mkdirSync(cwd);
+  const target = path.join(cwd,'test.md');
+  const shell = agent==='copilot'?'powershell':'Bash';
+  function event(phase,command,edit=false) {
+    const tool = edit ? ({claude:'Write',codex:'apply_patch',copilot:'create'})[agent] : shell;
+    const input = edit ? {claude:{file_path:target},codex:{command:'*** Add File: test.md'},copilot:{path:target}}[agent] : {command};
+    const payload = agent==='copilot' ? {cwd,sessionId:session,toolName:tool,toolArgs:JSON.stringify(input)} :
+      {cwd,session_id:session,tool_name:tool,tool_input:input};
+    const r = spawnSync(process.execPath,[adapter,agent,phase],{input:JSON.stringify(payload),encoding:'utf8',timeout:15000});
+    assert.equal(r.status,0,r.stderr);
+    if (!r.stdout.trim()) return null;
+    const obj = JSON.parse(r.stdout);
+    const decision = obj.hookSpecificOutput ?? obj;
+    if (phase==='stop') assert.equal(decision.decision,'block');
+    else assert.equal(decision.permissionDecision,'deny');
+    return decision.reason ?? decision.permissionDecisionReason;
+  }
+  const token = message => message.match(/echo COMPLIANCE_REVIEWED_[a-f0-9]{64}/)[0];
+  const git = (...args) => {
+    const r = spawnSync('git',args,{cwd,encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+  };
+  assert.equal(event('pre','git status'),null);
+  assert.equal(event('stop'),null);
+  assert.equal(event('pre','',true),null);
+  fs.writeFileSync(target,'one');
+  event('post','',true);
+  const first = token(event('stop'));
+  assert.match(event('pre','git commit --dry-run'),/Compliance review/);
+  fs.writeFileSync(target,'two');
+  const second = token(event('pre',first));
+  assert.notEqual(first,second);
+  assert.equal(event('pre',second),null);
+  assert.equal(event('stop'),null);
+  assert.equal(event('pre','echo three > test.md'),null);
+  fs.writeFileSync(target,'three');
+  assert.match(event('stop'),/test.md/);
+  assert.equal(event('pre',token(event('pre','echo COMPLIANCE_STATUS'))),null);
+  assert.equal(event('stop'),null);
+  git('init','-q');
+  git('add','--','test.md');
+  const third = token(event('pre','git -C . commit --dry-run'));
+  assert.match(event('pre','echo COMPLIANCE_STATUS'),/test.md/);
+  assert.equal(event('pre',third),null);
+  fs.writeFileSync(target,'four');
+  git('add','--','test.md');
+  const fourth = token(event('pre','git commit --dry-run'));
+  assert.notEqual(third,fourth);
+  assert.equal(event('pre',fourth),null);
+  assert.equal(event('pre','git commit --dry-run'),null);
+  assert.equal(event('pre','git commit --dry-run'),null);
+  fs.writeFileSync(target,'five');
+  git('add','--','test.md');
+  assert.match(event('pre','git commit --dry-run'),/Compliance review/);
+  const key = createHash('sha256').update(JSON.stringify([agent,session])).digest('hex');
+  fs.unlinkSync(path.join(__dirname,'..','state',key+'.json'));
+  console.log(agent+' passed: clean stop, native edit, commit block, stale acknowledgement, shell edit, index change, approval, repeat commit, new staged content');
+}
+console.log('Isolated test fixtures: '+parent);
