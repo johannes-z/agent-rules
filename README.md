@@ -16,7 +16,7 @@ Shared global instructions and a compliance review gate for Claude Code, OpenAI 
 
 ## Install
 
-Run one of these. The hooks then run with the same runtime: Bun for `bunx`, Node.js for `npx` and `pnpx`. `install` looks up the newest commit on `main` and installs exactly that commit, even when the runner has an older copy cached.
+Run one of these. The hooks then run with the same runtime: Bun for `bunx`, Node.js for `npx` and `pnpx`. `install` looks up the newest commit on `main` and installs exactly that commit, even when the runner has an older copy cached. Every other command runs at the installed commit.
 
 ```bash
 npx github:johannes-z/agent-rules install

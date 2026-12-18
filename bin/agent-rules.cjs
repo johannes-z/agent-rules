@@ -22,8 +22,8 @@ const USAGE = [
   `       agent-rules config [${SETTING_NAMES.join('|')} on|off]`,
 ].join('\n');
 const REPOSITORY = repository.replace(/^github:/, '');
-// Set for the copy that `install` starts at the chosen commit, so that copy installs itself instead of starting another.
-const INSTALL_SELF_VARIABLE = 'AGENT_RULES_INSTALL_SELF';
+// Tells the copy started at the chosen commit to run the command itself; earlier commits read this name, so it stays.
+const RUN_HERE_VARIABLE = 'AGENT_RULES_INSTALL_SELF';
 const isWindows = process.platform === 'win32';
 const COMMIT_ARGUMENT = /^[0-9a-f]{7,40}$/;
 // Deepest first, so a parent is only removed once its children are gone.
@@ -139,22 +139,32 @@ function describeInstall(from, to) {
 }
 
 // Runs the same runner that started this copy, so the hooks keep their runtime.
-function runnerCommand(spec) {
+function runnerCommand(spec, args) {
   if (isRunByBun()) {
-    return [findBun(), ['x', spec, 'install']];
+    return [findBun(), ['x', spec, ...args]];
   }
   if ((process.env.npm_config_user_agent ?? '').startsWith('pnpm/')) {
-    return ['pnpm', ['dlx', spec, 'install']];
+    return ['pnpm', ['dlx', spec, ...args]];
   }
-  return ['npx', ['--yes', spec, 'install']];
+  return ['npx', ['--yes', spec, ...args]];
 }
 
-// A cached runner copy may be any commit, so install always starts the requested or latest commit explicitly.
-function install(home, requested) {
-  if (process.env[INSTALL_SELF_VARIABLE] === '1') {
-    installSelf(home);
-    return;
+/** Runs this tool at `commit` with `args` and returns its exit code. */
+function runAt(commit, args) {
+  const [command, runnerArgs] = runnerCommand(`github:${REPOSITORY}#${commit}`, args);
+  // npx and pnpm are .cmd shims on Windows, which Node.js starts only through a shell; the arguments are validated.
+  const result = spawnSync(command, runnerArgs, {
+    stdio: 'inherit',
+    env: { ...process.env, [RUN_HERE_VARIABLE]: '1' },
+    shell: isWindows && !path.isAbsolute(command),
+  });
+  if (result.error) {
+    throw result.error;
   }
+  return result.status ?? 1;
+}
+
+function launchInstall(home, requested) {
   const previous = readInstalledCommit(home);
   const [from, to] = withHistory((git) => [
     // A recorded commit can vanish from the repository, for example after a force push.
@@ -164,23 +174,24 @@ function install(home, requested) {
   if (to === null) {
     throw new Error(`No commit ${requested} in ${REPOSITORY}`);
   }
-  const [command, args] = runnerCommand(`github:${REPOSITORY}#${to.sha}`);
-  // npx and pnpm are .cmd shims on Windows, which Node.js starts only through a shell; the arguments are fixed.
-  const result = spawnSync(command, args, {
-    stdio: 'inherit',
-    env: { ...process.env, [INSTALL_SELF_VARIABLE]: '1' },
-    shell: isWindows && !path.isAbsolute(command),
-  });
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    process.exitCode = result.status ?? 1;
+  const status = runAt(to.sha, ['install']);
+  if (status !== 0) {
+    process.exitCode = status;
     return;
   }
   // The started copy cannot see its own commit, so the launcher records it.
   recordInstalledCommit(home, to.sha);
   console.log(describeInstall(from, to));
+}
+
+// A cached runner copy may be any commit, so every command runs at the installed commit, or the newest before any install.
+function launch(home, command, rest) {
+  if (command === 'install') {
+    launchInstall(home, rest[0]);
+    return;
+  }
+  const commit = readInstalledCommit(home) ?? withHistory((git) => findCommit(git, 'HEAD')).sha;
+  process.exitCode = runAt(commit, [command, ...rest]);
 }
 
 function version(home) {
@@ -221,11 +232,11 @@ function config(home, name, value) {
     console.log('Takes effect with the next install.');
     return;
   }
-  // Reinstalling the recorded commit applies the setting to AGENTS.md without upgrading.
-  install(home, installed);
+  // This copy is the installed commit, so installing itself applies the setting to AGENTS.md without upgrading.
+  installSelf(home);
 }
 
-const COMMANDS = { install, uninstall, version, list, config };
+const COMMANDS = { install: installSelf, uninstall, version, list, config };
 const ARGUMENTS_VALID = {
   install: (rest) => rest.length <= 1 && rest.every((value) => COMMIT_ARGUMENT.test(value)),
   config: (rest) => rest.length === 0 || (rest.length === 2 && SETTING_NAMES.includes(rest[0]) && ['on', 'off'].includes(rest[1])),
@@ -236,8 +247,9 @@ if (!isValid) {
   console.error(USAGE);
   process.exitCode = 1;
 } else {
+  const home = os.homedir();
   Promise.resolve()
-    .then(() => COMMANDS[command](os.homedir(), ...rest))
+    .then(() => (process.env[RUN_HERE_VARIABLE] === '1' ? COMMANDS[command](home, ...rest) : launch(home, command, rest)))
     .catch((error) => {
       console.error(error.message);
       process.exitCode = 1;
