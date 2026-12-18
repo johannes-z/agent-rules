@@ -117,3 +117,18 @@ for (const name of ['claude', 'codex', 'copilot']) {
   fs.rmSync(path.join(stateDirectory, `${key}.json`));
   console.log(`${name} passed`);
 }
+
+// With compliance turned off in settings.json, the installed hooks allow everything.
+const agentsDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-rules-agents-'));
+fs.cpSync(path.dirname(adapter), path.join(agentsDirectory, 'hooks'), { recursive: true });
+fs.writeFileSync(path.join(agentsDirectory, 'settings.json'), '{ "compliance": false }');
+const statusEvent = { cwd: parent, session_id: randomUUID(), tool_name: 'Bash', tool_input: { command: 'echo COMPLIANCE_STATUS' } };
+const disabled = spawnSync(process.execPath, [path.join(agentsDirectory, 'hooks', 'adapter.cjs'), 'claude', 'pre'], {
+  input: JSON.stringify(statusEvent),
+  encoding: 'utf8',
+  timeout: 15000,
+});
+assert.equal(disabled.status, 0, disabled.stderr);
+assert.equal(disabled.stdout, '', 'disabled compliance allows a status request');
+assert.equal(fs.existsSync(path.join(agentsDirectory, 'state')), false, 'disabled compliance keeps no session state');
+console.log('compliance off passed');

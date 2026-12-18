@@ -77,6 +77,24 @@ assert.ok(commands(claude.hooks.Stop).some((c) => c.startsWith(node)), 'npx and 
 const again = install('install');
 assert.equal(again.status, 0, again.stderr);
 assert.equal(again.stdout, '', 'files that already match change nothing and print nothing');
+// Settings default to on, render AGENTS.md without markers, and drop the sections they turn off.
+assert.deepEqual(json('.agents/settings.json'), { promptTips: true, compliance: true }, 'install writes default settings');
+assert.doesNotMatch(rules, /agent-rules:/, 'installed AGENTS.md has no section markers');
+assert.match(rules, /## Prompt Review/);
+assert.match(rules, /## Compliance/);
+fs.writeFileSync(path.join(home, '.agents', 'settings.json'), '{ "promptTips": false }');
+const tipsOff = install('install');
+assert.equal(tipsOff.status, 0, tipsOff.stderr);
+assert.deepEqual(json('.agents/settings.json'), { promptTips: false, compliance: true }, 'missing settings get defaults');
+assert.doesNotMatch(read('.claude/CLAUDE.md'), /## Prompt Review/, 'linked instructions drop turned-off sections');
+assert.match(read('.claude/CLAUDE.md'), /## Compliance/);
+fs.writeFileSync(path.join(home, '.agents', 'settings.json'), '{ "promptTips": true, "colour": true }');
+assert.match(install('install').stderr, /Unknown setting colour/, 'unknown settings fail the install');
+assert.doesNotMatch(read('.agents/AGENTS.md'), /## Prompt Review/, 'a failed install changes nothing');
+fs.writeFileSync(path.join(home, '.agents', 'settings.json'), '{}');
+assert.equal(install('install').status, 0);
+assert.equal(read('.claude/CLAUDE.md'), rules, 'turning a setting back on restores its section');
+
 const commit = 'a'.repeat(40);
 recordInstalledCommit(home, commit);
 assert.equal(versionOutput(), commit, 'version shows the recorded commit');
@@ -107,6 +125,7 @@ for (const name of [
   '.copilot/copilot-instructions.md',
   '.claude/skills/compliance',
   '.agents/AGENTS.md',
+  '.agents/settings.json',
   '.agents/hooks',
   '.agents/skills',
 ]) {
@@ -115,6 +134,15 @@ for (const name of [
 assert.ok(fs.readdirSync(path.join(home, '.agents', 'backups')).length >= 2, 'backups are kept');
 assert.match(install('uninstall').stdout, /Not installed\./);
 assert.equal(install('constructor').status, 1, 'only known commands run');
+assert.equal(install('config', 'promptTips', 'maybe').status, 1, 'config accepts only on or off');
+
+const configHome = newHome();
+const configured = runInstaller(configHome, ['config', 'promptTips', 'off']);
+assert.equal(configured.status, 0, configured.stderr);
+assert.match(configured.stdout, /Takes effect with the next install/, 'config before any install only saves the setting');
+assert.equal(runInstaller(configHome, ['config']).stdout, 'promptTips: off\ncompliance: on\n');
+assert.equal(runInstaller(configHome, ['install']).status, 0);
+assert.doesNotMatch(fs.readFileSync(path.join(configHome, '.agents', 'AGENTS.md'), 'utf8'), /## Prompt Review/);
 
 const bunHome = newHome();
 const viaBunx = runInstaller(bunHome, ['install'], 'bun/1.5.0 npm/? node/v26.12.1');
@@ -126,4 +154,4 @@ for (const name of ['.claude/settings.json', '.codex/hooks.json', '.copilot/hook
   assert.equal(fs.existsSync(path.join(bunHome, name)), false, `${name} created by install is removed when left empty`);
 }
 
-console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, version, upgrade, uninstall');
+console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, settings, config, version, upgrade, uninstall');

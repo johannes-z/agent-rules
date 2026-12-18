@@ -1,6 +1,8 @@
 'use strict';
 const fs = require('node:fs');
+const path = require('node:path');
 const { run } = require('./compliance.cjs');
+const { readSettings } = require('./settings.cjs');
 
 const SHELL_TOOLS = /^(bash|powershell|run_in_terminal|exec_command|shell_command)$/i;
 const EDIT_TOOLS = /^(apply_patch|edit|write|multiedit|notebookedit|create|str_replace_editor)$/i;
@@ -54,6 +56,9 @@ function reply(result) {
 }
 
 function main() {
+  if (!readSettings(path.join(__dirname, '..', 'settings.json')).compliance) {
+    return;
+  }
   const { session, cwd, tool, input } = readEvent();
   const isShell = SHELL_TOOLS.test(tool);
   const isEdit = EDIT_TOOLS.test(tool);

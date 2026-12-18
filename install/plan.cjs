@@ -1,7 +1,9 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { readSettings } = require('../hooks/settings.cjs');
 const { CONFIG_FILES, emptyConfig, withOwnHooks, withoutOwnHooks } = require('./hook-config.cjs');
+const { renderInstructions } = require('./instructions.cjs');
 
 const SKILL = 'skills/compliance/SKILL.md';
 const PACKAGE_FILES = [
@@ -11,9 +13,11 @@ const PACKAGE_FILES = [
   'hooks/compliance.cjs',
   'hooks/git.cjs',
   'hooks/inventory.cjs',
+  'hooks/settings.cjs',
   'hooks/state.cjs',
 ];
 const VERSION_FILE = 'VERSION';
+const SETTINGS_FILE = 'settings.json';
 const LINKS = {
   '.claude/CLAUDE.md': 'AGENTS.md',
   '.codex/AGENTS.md': 'AGENTS.md',
@@ -54,8 +58,14 @@ function planInstall(home, source, hookCommand) {
     }
   };
 
-  for (const name of PACKAGE_FILES) {
-    write(path.join(agentsDirectory, name), fs.readFileSync(path.join(source, name)));
+  const settingsFile = path.join(agentsDirectory, SETTINGS_FILE);
+  const settings = readSettings(settingsFile);
+  write(settingsFile, Buffer.from(`${JSON.stringify(settings, null, 2)}\n`));
+
+  const contents = new Map(PACKAGE_FILES.map((name) => [name, fs.readFileSync(path.join(source, name))]));
+  contents.set('AGENTS.md', Buffer.from(renderInstructions(contents.get('AGENTS.md').toString('utf8'), settings)));
+  for (const [name, data] of contents) {
+    write(path.join(agentsDirectory, name), data);
   }
 
   for (const [name, target] of Object.entries(LINKS)) {
@@ -65,7 +75,7 @@ function planInstall(home, source, hookCommand) {
     const isLinked =
       isSymlinkTo(link, targetFile) || (!changes.has(targetFile) && fs.existsSync(link) && isSameFile(link, targetFile));
     if (!isLinked) {
-      changes.set(link, { data: fs.readFileSync(path.join(source, target)), linkTarget: targetFile });
+      changes.set(link, { data: contents.get(target), linkTarget: targetFile });
     }
   }
 
@@ -120,7 +130,7 @@ function planUninstall(home) {
     }
   }
 
-  for (const name of [...PACKAGE_FILES, VERSION_FILE]) {
+  for (const name of [...PACKAGE_FILES, VERSION_FILE, SETTINGS_FILE]) {
     remove(path.join(agentsDirectory, name));
   }
 
@@ -146,4 +156,4 @@ function recordInstalledCommit(home, commit) {
   fs.writeFileSync(path.join(home, '.agents', VERSION_FILE), `${commit}\n`);
 }
 
-module.exports = { planInstall, planUninstall, readInstalledCommit, recordInstalledCommit };
+module.exports = { SETTINGS_FILE, planInstall, planUninstall, readInstalledCommit, recordInstalledCommit };

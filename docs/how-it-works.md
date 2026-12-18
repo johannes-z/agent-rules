@@ -5,12 +5,14 @@
 | Path | Purpose |
 | --- | --- |
 | `~/.agents/AGENTS.md` | Global instructions, linked into each agent |
+| `~/.agents/settings.json` | Feature switches: `promptTips` and `compliance`; `AGENTS.md` is rendered from them at install |
 | `~/.agents/VERSION` | Commit of the last install, shown by `agent-rules version` and marked by `agent-rules list` |
 | `~/.agents/skills/compliance/SKILL.md` | The compliance review procedure |
 | `~/.agents/hooks/adapter.cjs` | Entry point for every hook: reads each agent's payload and answers in that agent's block or deny format |
 | `~/.agents/hooks/compliance.cjs` | The review gate: which files need a review, challenges and approvals |
 | `~/.agents/hooks/inventory.cjs` | Finds changed files and their content hashes |
 | `~/.agents/hooks/git.cjs` | Runs Git and normalizes paths |
+| `~/.agents/hooks/settings.cjs` | Reads and validates `settings.json`; the hooks allow everything while `compliance` is off |
 | `~/.agents/hooks/state.cjs` | Stores each session's state under a lock |
 | `~/.agents/state/` | One JSON file per agent session, created and removed automatically |
 | `~/.agents/backups/` | Backups written by the installer |

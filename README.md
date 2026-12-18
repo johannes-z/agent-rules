@@ -44,6 +44,7 @@ The installer:
 - adds its hooks to `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.copilot/hooks/compliance.json`, keeping all other settings
 - backs up every file it changes to a new folder in `~/.agents/backups`
 - records the installed commit in `~/.agents/VERSION`
+- creates `~/.agents/settings.json` with every setting on, or keeps yours
 
 Then start Codex once and confirm the new hooks when it asks.
 
@@ -68,6 +69,29 @@ bunx github:johannes-z/agent-rules list
 ```
 
 Both work the same with `npx` and `pnpx`.
+
+## Settings
+
+`~/.agents/settings.json` turns features on or off:
+
+| Setting | When off |
+| --- | --- |
+| `promptTips` | `AGENTS.md` leaves out the Prompt Review section, so agents give no prompt tips |
+| `compliance` | The hooks stop blocking, and `AGENTS.md` leaves out the instruction to run the compliance skill |
+
+Turn a setting off; `config` saves it and reinstalls the installed commit, without upgrading:
+
+```bash
+bunx github:johannes-z/agent-rules config promptTips off
+```
+
+Show the current settings:
+
+```bash
+bunx github:johannes-z/agent-rules config
+```
+
+A hand edit of `settings.json` reaches the hooks at once and `AGENTS.md` with the next install.
 
 ## Uninstall
 

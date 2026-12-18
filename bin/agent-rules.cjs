@@ -6,10 +6,21 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { applyChanges, removeEmptyDirectories } = require('../install/apply.cjs');
 const { createHookCommand } = require('../install/hook-config.cjs');
-const { planInstall, planUninstall, readInstalledCommit, recordInstalledCommit } = require('../install/plan.cjs');
+const { DEFAULT_SETTINGS, readSettings } = require('../hooks/settings.cjs');
+const {
+  SETTINGS_FILE,
+  planInstall,
+  planUninstall,
+  readInstalledCommit,
+  recordInstalledCommit,
+} = require('../install/plan.cjs');
 const { repository } = require('../package.json');
 
-const USAGE = 'Usage: agent-rules install [<commit>] | agent-rules uninstall | agent-rules version | agent-rules list';
+const SETTING_NAMES = Object.keys(DEFAULT_SETTINGS);
+const USAGE = [
+  'Usage: agent-rules install [<commit>] | agent-rules uninstall | agent-rules version | agent-rules list',
+  `       agent-rules config [${SETTING_NAMES.join('|')} on|off]`,
+].join('\n');
 const REPOSITORY = repository.replace(/^github:/, '');
 // Set for the copy that `install` starts at the chosen commit, so that copy installs itself instead of starting another.
 const INSTALL_SELF_VARIABLE = 'AGENT_RULES_INSTALL_SELF';
@@ -193,11 +204,34 @@ function list(home) {
   }
 }
 
-const COMMANDS = { install, uninstall, version, list };
+function config(home, name, value) {
+  const file = path.join(home, '.agents', SETTINGS_FILE);
+  const settings = readSettings(file);
+  if (name === undefined) {
+    for (const [setting, enabled] of Object.entries(settings)) {
+      console.log(`${setting}: ${enabled ? 'on' : 'off'}`);
+    }
+    return;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ ...settings, [name]: value === 'on' }, null, 2)}\n`);
+  console.log(`${name}: ${value}`);
+  const installed = readInstalledCommit(home);
+  if (installed === null) {
+    console.log('Takes effect with the next install.');
+    return;
+  }
+  // Reinstalling the recorded commit applies the setting to AGENTS.md without upgrading.
+  install(home, installed);
+}
+
+const COMMANDS = { install, uninstall, version, list, config };
+const ARGUMENTS_VALID = {
+  install: (rest) => rest.length <= 1 && rest.every((value) => COMMIT_ARGUMENT.test(value)),
+  config: (rest) => rest.length === 0 || (rest.length === 2 && SETTING_NAMES.includes(rest[0]) && ['on', 'off'].includes(rest[1])),
+};
 const [command, ...rest] = process.argv.slice(2);
-const isValid =
-  Object.hasOwn(COMMANDS, command ?? '') &&
-  (command === 'install' ? rest.length <= 1 && rest.every((value) => COMMIT_ARGUMENT.test(value)) : rest.length === 0);
+const isValid = Object.hasOwn(COMMANDS, command ?? '') && (ARGUMENTS_VALID[command]?.(rest) ?? rest.length === 0);
 if (!isValid) {
   console.error(USAGE);
   process.exitCode = 1;
