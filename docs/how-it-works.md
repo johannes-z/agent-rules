@@ -6,8 +6,11 @@
 | --- | --- |
 | `~/.agents/AGENTS.md` | Global instructions, linked into each agent |
 | `~/.agents/skills/compliance/SKILL.md` | The compliance review procedure |
-| `~/.agents/hooks/adapter.cjs` | Entry point for every hook: parses each agent's payload and answers in that agent's block or deny format |
-| `~/.agents/hooks/compliance.cjs` | Change tracking and gating |
+| `~/.agents/hooks/adapter.cjs` | Entry point for every hook: reads each agent's payload and answers in that agent's block or deny format |
+| `~/.agents/hooks/compliance.cjs` | The review gate: which files need a review, challenges and approvals |
+| `~/.agents/hooks/inventory.cjs` | Finds changed files and their content hashes |
+| `~/.agents/hooks/git.cjs` | Runs Git and normalizes paths |
+| `~/.agents/hooks/state.cjs` | Stores each session's state under a lock |
 | `~/.agents/state/` | One JSON file per agent session, created and removed automatically |
 | `~/.agents/backups/` | Backups written by the installer |
 

@@ -32,6 +32,10 @@ const backup = first.stdout.match(/Verified backup (.+)/)[1].trim();
 assert.equal(fs.readFileSync(path.join(backup, '.agents', 'install.cjs'), 'utf8'), 'old installer');
 assert.equal(fs.existsSync(path.join(home, '.agents', 'install.cjs')), false, 'obsolete file removed after backup');
 
+for (const module of ['adapter', 'compliance', 'git', 'inventory', 'state']) {
+  assert.ok(fs.existsSync(path.join(home, '.agents', 'hooks', `${module}.cjs`)), `${module}.cjs is installed`);
+}
+
 const rules = read('.agents/AGENTS.md');
 for (const name of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.copilot/copilot-instructions.md']) {
   assert.equal(read(name), rules, name + ' shows AGENTS.md');

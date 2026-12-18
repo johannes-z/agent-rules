@@ -11,6 +11,7 @@
     "AGENTS.md",
     "bin",
     "hooks",
+    "install",
     "skills"
   ],
   "engines": {
