@@ -48,12 +48,13 @@ Add to `~/.claude/settings.json`:
 ```json
 {
   "attribution": { "commit": "", "pr": "", "sessionUrl": false },
-  "includeGitInstructions": false,
-  "autoMemoryEnabled": false
+  "includeGitInstructions": false
 }
 ```
 
-This removes co-author lines and session links from commits, lets the Git rules in `AGENTS.md` replace Claude Code's built-in ones, and turns off automatic memory.
+This removes co-author lines and session links from commits and lets the Git rules in `AGENTS.md` replace Claude Code's built-in ones.
+
+Optionally, add `"autoMemoryEnabled": false` to keep `AGENTS.md` the only source of rules. Automatic memory is per machine, unversioned and Claude Code only, so it can drift from `AGENTS.md`; in exchange, Claude Code remembers project facts and corrections between sessions.
 
 ## Development
 
