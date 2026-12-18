@@ -68,6 +68,14 @@ const again = install('install');
 assert.equal(again.status, 0, again.stderr);
 assert.match(again.stdout, /Already installed and verified\./);
 
+// An upgrade replaces linked files, which symlinks already show before their own step runs.
+fs.writeFileSync(path.join(home, '.agents', 'AGENTS.md'), 'older rules');
+fs.writeFileSync(path.join(home, '.agents', 'skills', 'compliance', 'SKILL.md'), 'older skill');
+const upgrade = install('install');
+assert.equal(upgrade.status, 0, upgrade.stderr);
+assert.equal(read('.claude/CLAUDE.md'), rules, 'links show the upgraded AGENTS.md');
+assert.equal(read('.claude/skills/compliance/SKILL.md'), read('.agents/skills/compliance/SKILL.md'));
+
 // Uninstall keeps other settings and hooks, and a file the user put in place of a link.
 fs.rmSync(path.join(home, '.codex', 'AGENTS.md'));
 fs.writeFileSync(path.join(home, '.codex', 'AGENTS.md'), 'my own codex rules');
@@ -104,4 +112,4 @@ for (const name of ['.claude/settings.json', '.codex/hooks.json', '.copilot/hook
   assert.equal(fs.existsSync(path.join(bunHome, name)), false, `${name} created by install is removed when left empty`);
 }
 
-console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, uninstall');
+console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, upgrade, uninstall');

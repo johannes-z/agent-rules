@@ -38,6 +38,11 @@ function isSameFile(first, second) {
   return a.ino === b.ino && a.dev === b.dev;
 }
 
+function isSymlinkTo(link, target) {
+  const stat = fs.lstatSync(link, { throwIfNoEntry: false });
+  return stat?.isSymbolicLink() === true && path.resolve(path.dirname(link), fs.readlinkSync(link)) === target;
+}
+
 /** Maps each file that needs changing to `{ data, linkTarget? }`; `data: null` deletes the file. */
 function planInstall(home, source, hookCommand) {
   const agentsDirectory = path.join(home, '.agents');
@@ -55,7 +60,9 @@ function planInstall(home, source, hookCommand) {
   for (const [name, target] of Object.entries(LINKS)) {
     const link = path.join(home, name);
     const targetFile = path.join(agentsDirectory, target);
-    const isLinked = !changes.has(targetFile) && fs.existsSync(link) && isSameFile(link, targetFile);
+    // A symlink shows every new target version; a hard link keeps the replaced inode and needs relinking.
+    const isLinked =
+      isSymlinkTo(link, targetFile) || (!changes.has(targetFile) && fs.existsSync(link) && isSameFile(link, targetFile));
     if (!isLinked) {
       changes.set(link, { data: fs.readFileSync(path.join(source, target)), linkTarget: targetFile });
     }
