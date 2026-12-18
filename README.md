@@ -16,18 +16,18 @@ Shared global instructions and a compliance review gate for Claude Code, OpenAI 
 
 ## Install
 
-Run one of these. The hooks then run with the same runtime: Bun for `bunx`, Node.js for `npx` and `pnpx`. Replace `main` with a tag or commit to pin a version; naming a ref also bypasses an older cached copy.
+Run one of these. The hooks then run with the same runtime: Bun for `bunx`, Node.js for `npx` and `pnpx`. With `@latest`, `bunx` checks npm for the newest release on every run.
 
 ```bash
-npx "github:johannes-z/agent-rules#main" install
+npx @johannes-z/agent-rules@latest install
 ```
 
 ```bash
-pnpx "github:johannes-z/agent-rules#main" install
+pnpx @johannes-z/agent-rules@latest install
 ```
 
 ```bash
-bunx "github:johannes-z/agent-rules#main" install
+bunx @johannes-z/agent-rules@latest install
 ```
 
 The installer:
@@ -48,15 +48,15 @@ Run the install command again, also after switching Node.js versions.
 Run one of these:
 
 ```bash
-npx "github:johannes-z/agent-rules#main" uninstall
+npx @johannes-z/agent-rules@latest uninstall
 ```
 
 ```bash
-pnpx "github:johannes-z/agent-rules#main" uninstall
+pnpx @johannes-z/agent-rules@latest uninstall
 ```
 
 ```bash
-bunx "github:johannes-z/agent-rules#main" uninstall
+bunx @johannes-z/agent-rules@latest uninstall
 ```
 
 It removes the hooks, the links and the files in `~/.agents`, keeps your other settings and any file you put in place of a link, and backs up every file it changes to `~/.agents/backups`.
@@ -96,3 +96,11 @@ bun test/install.test.cjs
 ```
 
 The install test needs both `node` and `bun` on `PATH`. CI runs both sets on Ubuntu, Windows and macOS.
+
+Release:
+
+```bash
+npm run release
+```
+
+[bumpp](https://github.com/antfu-collective/bumpp) asks for the new version, then commits, tags and pushes it. The tag starts the release workflow, which runs the tests and publishes to npm.
