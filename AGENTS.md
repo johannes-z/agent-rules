@@ -95,6 +95,9 @@ Apply the first matching rule in this order.
 - Preserve legally required notices, tooling directives, and meaningful public API documentation.
 - Apply these rules equally to tests, configuration files, and scripts.
 - Treat `README.md` as user-facing documentation and the project's public landing page. Focus on purpose, features, installation, configuration, and usage. If available, add screenshots of the application. Keep internal implementation details, development notes, task tracking, and agent-specific instructions in separate documentation.
+- Keep `README.md` concise and clear: short sections, bullets and code blocks instead of long paragraphs.
+- Make every command and script in `README.md` copy-and-paste runnable: write commands in full, with no abbreviations and no placeholders inside a line. Put values the reader must choose in variables at the start of the script.
+- Where the project supports them, give separate install, upgrade, and uninstall commands or scripts in `README.md`.
 - In every repository with a GitHub remote, `README.md` contains, directly below its top-level heading, a GitHub `[!NOTE]` admonition stating that AI coding assistants were used under human direction, that the maintainer reviewed and tested every change, and that the project comes without warranty. Wording may vary; for example:
 
   ```markdown

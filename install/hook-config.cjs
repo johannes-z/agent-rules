@@ -29,12 +29,12 @@ function quote(value) {
   return /^[A-Za-z0-9_:.\\/-]+$/.test(value) ? value : `"${value}"`;
 }
 
-/** Builds `<node> <adapter> <agent> <phase>`; refuses paths that cannot be quoted safely for every shell. */
-function createHookCommand(nodePath, adapterPath) {
-  if (/["$'^`%!\r\n]/.test(nodePath + adapterPath)) {
+/** Builds `<runtime> <adapter> <agent> <phase>`; refuses paths that cannot be quoted safely for every shell. */
+function createHookCommand(runtimePath, adapterPath) {
+  if (/["$'^`%!\r\n]/.test(runtimePath + adapterPath)) {
     throw new Error('Cannot safely quote command paths');
   }
-  return (agent, phase) => `${quote(nodePath)} ${quote(adapterPath)} ${agent} ${phase}`;
+  return (agent, phase) => `${quote(runtimePath)} ${quote(adapterPath)} ${agent} ${phase}`;
 }
 
 function isOwnHook(hook) {
@@ -45,32 +45,47 @@ function emptyConfig(agent) {
   return agent === 'copilot' ? { version: 1 } : {};
 }
 
-function copilotEntries(existing, command) {
-  const bash = isWindows ? command.replaceAll('\\', '/') : command;
-  return [...existing.filter((hook) => !isOwnHook(hook)), { type: 'command', bash, timeoutSec: TIMEOUT_SECONDS }];
-}
-
-function groupedEntries(agent, phase, existing, command) {
-  const kept = existing
+function removeOwnHooks(agent, entries) {
+  if (agent === 'copilot') {
+    return entries.filter((hook) => !isOwnHook(hook));
+  }
+  return entries
     .map((group) => ({ ...group, hooks: group.hooks.filter((hook) => !isOwnHook(hook)) }))
     .filter((group) => group.hooks.length > 0);
+}
+
+function ownEntry(agent, phase, command) {
+  if (agent === 'copilot') {
+    const bash = isWindows ? command.replaceAll('\\', '/') : command;
+    return { type: 'command', bash, timeoutSec: TIMEOUT_SECONDS };
+  }
   const matcher = phase === 'stop' ? {} : { matcher: MATCHERS[agent][phase] };
   const shell = agent === 'claude' && isWindows ? { shell: 'powershell' } : {};
-  return [...kept, { ...matcher, hooks: [{ type: 'command', ...shell, command, timeout: TIMEOUT_SECONDS }] }];
+  return { ...matcher, hooks: [{ type: 'command', ...shell, command, timeout: TIMEOUT_SECONDS }] };
 }
 
 /** Returns `config` with this package's hooks replacing earlier ones; other hooks stay untouched. */
 function withOwnHooks(agent, config, hookCommand) {
   const hooks = { ...config.hooks };
   for (const { phase, name, copilotName } of EVENTS) {
-    const command = hookCommand(agent, phase);
-    if (agent === 'copilot') {
-      hooks[copilotName] = copilotEntries(hooks[copilotName] ?? [], command);
-    } else {
-      hooks[name] = groupedEntries(agent, phase, hooks[name] ?? [], command);
-    }
+    const event = agent === 'copilot' ? copilotName : name;
+    hooks[event] = [...removeOwnHooks(agent, hooks[event] ?? []), ownEntry(agent, phase, hookCommand(agent, phase))];
   }
   return { ...config, hooks };
 }
 
-module.exports = { CONFIG_FILES, createHookCommand, emptyConfig, withOwnHooks };
+/** Returns `config` without this package's hooks, dropping events and the `hooks` key once they are empty. */
+function withoutOwnHooks(agent, config) {
+  const hooks = {};
+  for (const [event, entries] of Object.entries(config.hooks ?? {})) {
+    const kept = removeOwnHooks(agent, entries);
+    if (kept.length > 0) {
+      hooks[event] = kept;
+    }
+  }
+  const rest = { ...config };
+  delete rest.hooks;
+  return Object.keys(hooks).length > 0 ? { ...rest, hooks } : rest;
+}
+
+module.exports = { CONFIG_FILES, createHookCommand, emptyConfig, withOwnHooks, withoutOwnHooks };

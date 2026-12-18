@@ -85,7 +85,7 @@ function restore(home, names, backupDirectory) {
 }
 
 /** Backs up every file in `changes`, applies them, and restores the backups if any step fails. */
-function applyInstall(home, changes, backupDirectory) {
+function applyChanges(home, changes, backupDirectory) {
   const manifest = backUp(home, changes, backupDirectory);
   console.log('Verified backup', backupDirectory);
 
@@ -97,7 +97,9 @@ function applyInstall(home, changes, backupDirectory) {
       assertUnchangedSinceBackup(file, exists, path.join(backupDirectory, name));
       applyChange(file, change);
       applied.push(name);
-      if (change.data !== null) {
+      if (change.data === null) {
+        console.log('Removed', name);
+      } else {
         console.log('Verified', name, describe(file, change.linkTarget));
       }
     }
@@ -107,4 +109,14 @@ function applyInstall(home, changes, backupDirectory) {
   }
 }
 
-module.exports = { applyInstall };
+/** Removes each directory under `home` that exists and is empty. */
+function removeEmptyDirectories(home, names) {
+  for (const name of names) {
+    const directory = path.join(home, name);
+    if (fs.existsSync(directory) && fs.readdirSync(directory).length === 0) {
+      fs.rmdirSync(directory);
+    }
+  }
+}
+
+module.exports = { applyChanges, removeEmptyDirectories };

@@ -6,17 +6,27 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 
 const bin = path.join(__dirname, '..', 'bin', 'agent-rules.cjs');
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-rules-home-'));
-const install = (...args) =>
-  spawnSync(process.execPath, [bin, ...args], {
-    encoding: 'utf8',
-    env: { ...process.env, HOME: home, USERPROFILE: home },
-  });
+const newHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agent-rules-home-'));
+const executableOf = (runtime) => spawnSync(runtime, ['-p', 'process.execPath'], { encoding: 'utf8' }).stdout.trim();
+
+/** Runs the installer with node, as npx and pnpx do; `userAgent` imitates the runner that started it. */
+function runInstaller(home, args, userAgent) {
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  delete env.npm_config_user_agent;
+  if (userAgent) {
+    env.npm_config_user_agent = userAgent;
+  }
+  return spawnSync('node', [bin, ...args], { encoding: 'utf8', env });
+}
+
+const home = newHome();
+const install = (...args) => runInstaller(home, args);
 const read = (name) => fs.readFileSync(path.join(home, name), 'utf8');
 const json = (name) => JSON.parse(read(name));
+const commands = (hooks) => hooks.flatMap((group) => group.hooks.map((hook) => hook.command));
 
 assert.equal(install().status, 1, 'no command prints usage and fails');
-assert.equal(install('uninstall').status, 1, 'unknown command fails');
+assert.equal(install('remove').status, 1, 'unknown command fails');
 
 fs.mkdirSync(path.join(home, '.claude'));
 fs.writeFileSync(
@@ -38,21 +48,60 @@ for (const module of ['adapter', 'compliance', 'git', 'inventory', 'state']) {
 
 const rules = read('.agents/AGENTS.md');
 for (const name of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.copilot/copilot-instructions.md']) {
-  assert.equal(read(name), rules, name + ' shows AGENTS.md');
+  assert.equal(read(name), rules, `${name} shows AGENTS.md`);
 }
 assert.equal(read('.claude/skills/compliance/SKILL.md'), read('.agents/skills/compliance/SKILL.md'));
 
 const claude = json('.claude/settings.json');
 assert.equal(claude.model, 'opus', 'unrelated settings are kept');
-const commands = (hooks) => hooks.flatMap((group) => group.hooks.map((hook) => hook.command));
-assert(commands(claude.hooks.Stop).includes('echo mine'), 'unrelated hooks are kept');
+assert.ok(commands(claude.hooks.Stop).includes('echo mine'), 'unrelated hooks are kept');
 for (const event of ['PreToolUse', 'PostToolUse', 'Stop']) {
-  assert(commands(claude.hooks[event]).some((c) => c.includes('adapter.cjs') && c.includes('claude')), event);
+  assert.ok(commands(claude.hooks[event]).some((c) => c.includes('adapter.cjs') && c.includes('claude')), event);
 }
-assert(commands(json('.codex/hooks.json').hooks.Stop).some((c) => /adapter\.cjs"? codex stop/.test(c)));
-assert(json('.copilot/hooks/compliance.json').hooks.agentStop.some((h) => /adapter\.cjs"? copilot stop/.test(h.bash)));
+assert.ok(commands(json('.codex/hooks.json').hooks.Stop).some((c) => /adapter\.cjs"? codex stop/.test(c)));
+assert.ok(json('.copilot/hooks/compliance.json').hooks.agentStop.some((h) => /adapter\.cjs"? copilot stop/.test(h.bash)));
+
+const node = executableOf('node');
+assert.ok(commands(claude.hooks.Stop).some((c) => c.startsWith(node)), 'npx and pnpx installs run the hooks with node');
 
 const again = install('install');
 assert.equal(again.status, 0, again.stderr);
 assert.match(again.stdout, /Already installed and verified\./);
-console.log('install passed: usage, backup, obsolete files, links, merged hook configs, idempotent rerun');
+
+// Uninstall keeps other settings and hooks, and a file the user put in place of a link.
+fs.rmSync(path.join(home, '.codex', 'AGENTS.md'));
+fs.writeFileSync(path.join(home, '.codex', 'AGENTS.md'), 'my own codex rules');
+const removed = install('uninstall');
+assert.equal(removed.status, 0, removed.stderr);
+const kept = json('.claude/settings.json');
+assert.equal(kept.model, 'opus', 'uninstall keeps unrelated settings');
+assert.deepEqual(commands(kept.hooks.Stop), ['echo mine'], 'uninstall keeps only unrelated hooks');
+assert.equal(kept.hooks.PreToolUse, undefined, 'events left empty are removed');
+assert.equal(read('.codex/AGENTS.md'), 'my own codex rules', 'a replaced link stays');
+for (const name of [
+  '.codex/hooks.json',
+  '.copilot/hooks/compliance.json',
+  '.claude/CLAUDE.md',
+  '.copilot/copilot-instructions.md',
+  '.claude/skills/compliance',
+  '.agents/AGENTS.md',
+  '.agents/hooks',
+  '.agents/skills',
+]) {
+  assert.equal(fs.existsSync(path.join(home, name)), false, `${name} is removed`);
+}
+assert.ok(fs.readdirSync(path.join(home, '.agents', 'backups')).length >= 2, 'backups are kept');
+assert.match(install('uninstall').stdout, /Not installed\./);
+assert.equal(install('constructor').status, 1, 'only known commands run');
+
+const bunHome = newHome();
+const viaBunx = runInstaller(bunHome, ['install'], 'bun/1.5.0 npm/? node/v26.12.1');
+assert.equal(viaBunx.status, 0, viaBunx.stderr);
+const bunStop = JSON.parse(fs.readFileSync(path.join(bunHome, '.claude', 'settings.json'), 'utf8')).hooks.Stop;
+assert.ok(commands(bunStop).some((c) => c.startsWith(executableOf('bun'))), 'bunx installs run the hooks with bun');
+assert.equal(runInstaller(bunHome, ['uninstall']).status, 0);
+for (const name of ['.claude/settings.json', '.codex/hooks.json', '.copilot/hooks/compliance.json']) {
+  assert.equal(fs.existsSync(path.join(bunHome, name)), false, `${name} created by install is removed when left empty`);
+}
+
+console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, uninstall');

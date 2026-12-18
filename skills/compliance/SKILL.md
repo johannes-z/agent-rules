@@ -22,6 +22,7 @@ Review paths supplied by the user or hook, plus any other task edits. Before a c
    - UI: no avoidable flickering, content shifts, or layout shifts.
    - Conventions: matches repository instructions and existing patterns.
    - Scripts and diagnostics: check target compatibility and execution steps. Verify state-changing scripts fail fast and preserve existing data. Verify read-only diagnostics record failed checks, continue collection and redact sensitive output.
+   - README: in each changed `README.md`, sections are concise, commands and scripts are complete and runnable as pasted (choices in variables at the start, no inline placeholders or abbreviations), and install, upgrade and uninstall are covered where supported.
    - AI disclaimer: in each repository with changes and a GitHub remote (`git remote -v`), `README.md` contains an AI disclaimer with the content and placement the global instructions require, whether or not `README.md` changed; add or correct it if not.
 3. Git: no commit, push, branch, stash, or history change without explicit authorization for that exact operation. Commits follow the repository's convention (default Conventional Commits) and include a changeset when the repository uses Changesets.
 4. Fix violations within the authorized scope.

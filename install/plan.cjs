@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { CONFIG_FILES, emptyConfig, withOwnHooks } = require('./hook-config.cjs');
+const { CONFIG_FILES, emptyConfig, withOwnHooks, withoutOwnHooks } = require('./hook-config.cjs');
 
 const SKILL = 'skills/compliance/SKILL.md';
 const PACKAGE_FILES = [
@@ -78,4 +78,54 @@ function planInstall(home, source, hookCommand) {
   return changes;
 }
 
-module.exports = { planInstall };
+/** Lists what an uninstall changes: own hooks, links that still point to `~/.agents`, package files and session state. */
+function planUninstall(home) {
+  const agentsDirectory = path.join(home, '.agents');
+  const changes = new Map();
+  const remove = (file) => {
+    if (fs.existsSync(file)) {
+      changes.set(file, { data: null });
+    }
+  };
+
+  for (const [agent, name] of Object.entries(CONFIG_FILES)) {
+    const file = path.join(home, name);
+    if (!fs.existsSync(file)) {
+      continue;
+    }
+    const config = readJson(file);
+    const updated = withoutOwnHooks(agent, config);
+    // Install creates the file when it is missing, so one left empty goes too.
+    if (JSON.stringify(updated) === JSON.stringify(emptyConfig(agent))) {
+      remove(file);
+    } else if (JSON.stringify(updated) !== JSON.stringify(config)) {
+      changes.set(file, { data: Buffer.from(`${JSON.stringify(updated, null, 2)}\n`) });
+    }
+  }
+
+  // A file the user put in place of a link is theirs and stays.
+  for (const [name, target] of Object.entries(LINKS)) {
+    const link = path.join(home, name);
+    const targetFile = path.join(agentsDirectory, target);
+    if (fs.existsSync(link) && fs.existsSync(targetFile) && isSameFile(link, targetFile)) {
+      remove(link);
+    }
+  }
+
+  for (const name of PACKAGE_FILES) {
+    remove(path.join(agentsDirectory, name));
+  }
+
+  const stateDirectory = path.join(agentsDirectory, 'state');
+  if (fs.existsSync(stateDirectory)) {
+    for (const entry of fs.readdirSync(stateDirectory, { withFileTypes: true })) {
+      if (entry.isFile()) {
+        remove(path.join(stateDirectory, entry.name));
+      }
+    }
+  }
+
+  return changes;
+}
+
+module.exports = { planInstall, planUninstall };

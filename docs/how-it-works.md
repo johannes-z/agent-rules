@@ -22,7 +22,7 @@
 | Codex | `~/.codex/hooks.json` | `PreToolUse` (Bash, apply_patch), `PostToolUse` (apply_patch), `Stop` |
 | Copilot CLI | `~/.copilot/hooks/compliance.json` | `preToolUse`, `postToolUse`, `agentStop` |
 
-Each entry runs `<node> ~/.agents/hooks/adapter.cjs <agent> <pre|post|stop>` with a 20-second timeout.
+Each entry runs `<node or bun> ~/.agents/hooks/adapter.cjs <agent> <pre|post|stop>` with a 20-second timeout, using Bun when the install ran through `bunx`.
 
 ## The gate
 
