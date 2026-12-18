@@ -1,11 +1,9 @@
 {
   "name": "@johannes-z/agent-rules",
-  "version": "0.1.1",
+  "version": "0.1.0",
+  "private": true,
   "description": "Shared global instructions, compliance skill and enforcement hooks for Claude Code, Codex CLI and Copilot CLI",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/johannes-z/agent-rules.git"
-  },
+  "repository": "github:johannes-z/agent-rules",
   "bin": {
     "agent-rules": "bin/agent-rules.cjs"
   },
@@ -19,15 +17,7 @@
   "engines": {
     "node": ">=20"
   },
-  "publishConfig": {
-    "access": "public"
-  },
-  "packageManager": "npm@11.11.0",
   "scripts": {
-    "test": "node test/hooks.test.cjs && node test/scenarios.test.cjs && node test/install.test.cjs",
-    "release": "bumpp"
-  },
-  "devDependencies": {
-    "bumpp": "^12.3.0"
+    "test": "node test/hooks.test.cjs && node test/scenarios.test.cjs && node test/install.test.cjs"
   }
 }
