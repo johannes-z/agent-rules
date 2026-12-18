@@ -16,18 +16,18 @@ Shared global instructions and a compliance review gate for Claude Code, OpenAI 
 
 ## Install
 
-Run one of these. The hooks then run with the same runtime: Bun for `bunx`, Node.js for `npx` and `pnpx`.
+Run one of these. The hooks then run with the same runtime: Bun for `bunx`, Node.js for `npx` and `pnpx`. Replace `main` with a tag or commit to pin a version; naming a ref also bypasses an older cached copy.
 
 ```bash
-npx github:johannes-z/agent-rules install
+npx "github:johannes-z/agent-rules#main" install
 ```
 
 ```bash
-pnpx github:johannes-z/agent-rules install
+pnpx "github:johannes-z/agent-rules#main" install
 ```
 
 ```bash
-bunx github:johannes-z/agent-rules install
+bunx "github:johannes-z/agent-rules#main" install
 ```
 
 The installer:
@@ -41,37 +41,22 @@ Then start Codex once and confirm the new hooks when it asks.
 
 ## Upgrade
 
-Set `VERSION` to a branch, tag or commit; naming it also bypasses an older cached copy. These scripts are for bash (Git Bash on Windows). Upgrade again after switching Node.js versions.
-
-```bash
-VERSION=main
-npx "github:johannes-z/agent-rules#${VERSION}" install
-```
-
-```bash
-VERSION=main
-pnpx "github:johannes-z/agent-rules#${VERSION}" install
-```
-
-```bash
-VERSION=main
-bunx "github:johannes-z/agent-rules#${VERSION}" install
-```
+Run the install command again, also after switching Node.js versions.
 
 ## Uninstall
 
 Run one of these:
 
 ```bash
-npx github:johannes-z/agent-rules uninstall
+npx "github:johannes-z/agent-rules#main" uninstall
 ```
 
 ```bash
-pnpx github:johannes-z/agent-rules uninstall
+pnpx "github:johannes-z/agent-rules#main" uninstall
 ```
 
 ```bash
-bunx github:johannes-z/agent-rules uninstall
+bunx "github:johannes-z/agent-rules#main" uninstall
 ```
 
 It removes the hooks, the links and the files in `~/.agents`, keeps your other settings and any file you put in place of a link, and backs up every file it changes to `~/.agents/backups`.
