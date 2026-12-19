@@ -141,7 +141,16 @@ function check(event, state) {
       warning: `Review still outstanding for ${pending.length} file(s). Report it explicitly. Commits remain gated.`,
     };
   }
-  return { reset: true };
+  // Approvals of still-uncommitted files outlive the turn, so committing them later is not reviewed again.
+  const approved = Object.entries(state.approved).filter(([file]) => current.files[file] !== undefined);
+  if (approved.length === 0) {
+    return { reset: true };
+  }
+  for (const key of Object.keys(state)) {
+    delete state[key];
+  }
+  state.approved = Object.fromEntries(approved);
+  return undefined;
 }
 
 /** Returns `{ reason }` to block, `{ warning }` to let a stop pass with a notice, or `undefined` to allow. */

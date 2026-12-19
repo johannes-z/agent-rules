@@ -49,6 +49,17 @@ sh('git commit -qm x');
 assert.equal(stop(), undefined, 'stop after commit needs no second review');
 console.log('pass: edit, review, stage, commit, stop: one review');
 
+// A review in one turn covers committing the same content in the next.
+shell('ls');
+edit('a.txt', 'reviewed last turn\n');
+review();
+assert.equal(stop(), undefined, 'a reviewed turn stops cleanly');
+shell('ls');
+assert.equal(shell('git commit -am w'), undefined, 'commit in the next turn needs no second review');
+sh('git commit -qam w');
+assert.equal(stop(), undefined, 'stop after that commit needs no second review');
+console.log('pass: approvals carry over to the next turn');
+
 // Content changed after the review, or staged differently, is gated again.
 shell('ls');
 edit('a.txt', 'three\n');

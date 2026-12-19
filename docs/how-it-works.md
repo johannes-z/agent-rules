@@ -34,7 +34,7 @@ Each entry runs `<node or bun> ~/.agents/hooks/adapter.cjs <agent> <pre|post|sto
 3. **Challenge.** On `git commit`, on `echo COMPLIANCE_STATUS` and at stop, it lists every file whose content differs from the baseline and is not approved. A commit or status request also lists everything staged. The message ends with `echo COMPLIANCE_REVIEWED_<digest>`.
 4. **Approval.** The agent reviews those files with the compliance skill and runs that exact command. The digest covers the files' content, so a code for older content is refused. Each file is approved with its content and the blob `git add` would store for it.
 5. **No repeats.** An approved file stays approved while its content is unchanged, across commits and working-directory changes. A stop blocks once for a set of unreviewed changes; later stops only warn until those files change again. Commits stay gated until the files are reviewed.
-6. **Reset.** A stop with nothing outstanding deletes the session's state, so the next turn starts from a fresh baseline.
+6. **Reset.** A stop with nothing outstanding resets the session's state, so the next turn starts from a fresh baseline. Approvals of files that are still uncommitted are kept, so committing them in a later turn needs no second review.
 
 ## Known limits
 
