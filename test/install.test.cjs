@@ -9,6 +9,7 @@ const bin = path.join(__dirname, '..', 'bin', 'agent-rules.cjs');
 const newHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agent-rules-home-'));
 const executableOf = (runtime) => spawnSync(runtime, ['-p', 'process.execPath'], { encoding: 'utf8' }).stdout.trim();
 const { recordInstalledCommit } = require('../install/plan.cjs');
+const { describeInstall } = require('../install/describe.cjs');
 
 /**
  * Runs the installer with node, as npx and pnpx do; `userAgent` imitates the runner that started it.
@@ -154,4 +155,21 @@ for (const name of ['.claude/settings.json', '.codex/hooks.json', '.copilot/hook
   assert.equal(fs.existsSync(path.join(bunHome, name)), false, `${name} created by install is removed when left empty`);
 }
 
-console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, settings, config, version, upgrade, uninstall');
+const older = { sha: 'a'.repeat(40), date: '2026-01-01T10:00:00.000Z' };
+const newer = { sha: 'b'.repeat(40), date: '2026-01-02T11:30:00.000Z' };
+assert.equal(
+  describeInstall(older, newer, ['docs: reword', 'fix(hooks): keep approvals', 'chore: tidy', 'feat!: drop node 18']),
+  'Upgraded from aaaaaaa (2026-01-01 10:00 UTC) to bbbbbbb (2026-01-02 11:30 UTC)\n  - fix(hooks): keep approvals\n  - feat!: drop node 18',
+  'an upgrade lists its feat and fix commits indented below',
+);
+assert.equal(
+  describeInstall(newer, older, ['fix: anything']),
+  'Downgraded from bbbbbbb (2026-01-02 11:30 UTC) to aaaaaaa (2026-01-01 10:00 UTC)',
+  'a downgrade lists no changes',
+);
+assert.equal(
+  describeInstall({ sha: older.sha, date: null }, newer, []),
+  'Upgraded from aaaaaaa (no longer in the repository) to bbbbbbb (2026-01-02 11:30 UTC)',
+);
+
+console.log('install passed: usage, backup, obsolete files, links, merged hook configs, runtime, idempotent rerun, settings, config, version, upgrade, uninstall, changes');

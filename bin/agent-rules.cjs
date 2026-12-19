@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { applyChanges, removeEmptyDirectories } = require('../install/apply.cjs');
+const { describeCommit, describeInstall } = require('../install/describe.cjs');
 const { createHookCommand } = require('../install/hook-config.cjs');
 const { DEFAULT_SETTINGS, readSettings } = require('../hooks/settings.cjs');
 const {
@@ -122,20 +123,13 @@ function findCommit(git, ref) {
   return log.status === 0 ? parseCommit(log.stdout.trim()) : null;
 }
 
-function describeCommit({ sha, date }) {
-  const time = date === null ? 'no longer in the repository' : `${date.slice(0, 16).replace('T', ' ')} UTC`;
-  return `${sha.slice(0, 7)} (${time})`;
-}
-
-function describeInstall(from, to) {
-  if (from === null) {
-    return `Installed ${describeCommit(to)}`;
+/** Subjects of the commits reachable from `to` but not from `from`, newest first. */
+function commitSubjects(git, from, to) {
+  const log = git('log', '--no-merges', '--format=%s', `${from}..${to}`, '--');
+  if (log.status !== 0) {
+    throw new Error(`Cannot list the commits from ${from} to ${to}: ${log.stderr.trim()}`);
   }
-  if (from.sha === to.sha) {
-    return `Already at ${describeCommit(to)}`;
-  }
-  const direction = from.date === null || to.date >= from.date ? 'Upgraded' : 'Downgraded';
-  return `${direction} from ${describeCommit(from)} to ${describeCommit(to)}`;
+  return log.stdout.split('\n').filter(Boolean);
 }
 
 // Runs the same runner that started this copy, so the hooks keep their runtime.
@@ -166,11 +160,13 @@ function runAt(commit, args) {
 
 function launchInstall(home, requested) {
   const previous = readInstalledCommit(home);
-  const [from, to] = withHistory((git) => [
+  const [from, to, subjects] = withHistory((git) => {
     // A recorded commit can vanish from the repository, for example after a force push.
-    previous ? (findCommit(git, previous) ?? { sha: previous, date: null }) : null,
-    findCommit(git, requested ?? 'HEAD'),
-  ]);
+    const installed = previous ? (findCommit(git, previous) ?? { sha: previous, date: null }) : null;
+    const target = findCommit(git, requested ?? 'HEAD');
+    const inRepository = installed !== null && installed.date !== null && target !== null;
+    return [installed, target, inRepository ? commitSubjects(git, installed.sha, target.sha) : []];
+  });
   if (to === null) {
     throw new Error(`No commit ${requested} in ${REPOSITORY}`);
   }
@@ -181,7 +177,7 @@ function launchInstall(home, requested) {
   }
   // The started copy cannot see its own commit, so the launcher records it.
   recordInstalledCommit(home, to.sha);
-  console.log(describeInstall(from, to));
+  console.log(describeInstall(from, to, subjects));
 }
 
 // A cached runner copy may be any commit, so every command runs at the installed commit, or the newest before any install.

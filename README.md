@@ -52,7 +52,12 @@ Then start Codex once and confirm the new hooks when it asks.
 
 Run the install command again, also after switching Node.js versions.
 
-It reports the change with both commit times, for example `Upgraded from c97e174 (2026-12-18 11:05 UTC) to abeeb3f (2026-12-18 11:58 UTC)`.
+It reports the change with both commit times and lists the new features and fixes, for example:
+
+```text
+Upgraded from e2ac792 (2026-12-18 13:03 UTC) to 7b5dc9b (2026-12-19 10:50 UTC)
+  - fix: keep approvals of uncommitted files across turns
+```
 
 ## Version
 
